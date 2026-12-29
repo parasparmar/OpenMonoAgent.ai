@@ -2,6 +2,12 @@
 
 All notable changes to OpenMono.ai are documented here.
 
+## [Unreleased]
+
+### Added
+
+- **Move a job to a server** — `/send user@server` copies the session and its project folder over SSH; `openmono receive` unpacks them into a private folder on the server and carries the work on in tmux, pausing for approvals as usual. `openmono jobs [open <id>]` lists and opens moved jobs. Also `--resume <id>` to open a saved session at start. See [docs/MOVING-JOBS.md](docs/MOVING-JOBS.md).
+
 ## [1.11.0] - 2026-12-08
 
 ### Security

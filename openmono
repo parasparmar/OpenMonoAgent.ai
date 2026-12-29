@@ -57,6 +57,8 @@ source "$REPO_DIR/scripts/lib/llama-key.sh"
 source "$REPO_DIR/scripts/lib/llama-compose.sh"
 # shellcheck source=scripts/lib/upgrade-model.sh
 source "$REPO_DIR/scripts/lib/upgrade-model.sh"
+# shellcheck source=scripts/lib/jobs.sh
+source "$REPO_DIR/scripts/lib/jobs.sh"
 
 # On macOS Apple Silicon, llama-server runs natively via Homebrew (Metal GPU).
 # It is never started/stopped via Docker on this platform.
@@ -786,6 +788,7 @@ cmd_help() {
     echo ""
     echo "Agent box (run the coding agent):"
     printf "  %-14s %s\n" "agent"    "Run the coding agent in the current directory [--host|--sandbox] [--git-profile <name>]"
+    printf "  %-14s %s\n" "jobs"     "List jobs moved here with /send, or open one [open <id>]"
     printf "  %-14s %s\n" "graph"    "Build the code-review-graph for a project"
     printf "  %-14s %s\n" "graphify" "Build the graphify knowledge graph for a project"
     echo ""
@@ -4804,6 +4807,8 @@ case "$COMMAND" in
     restart)        cmd_restart "$@" ;;
     agent)          cmd_agent "${AGENT_FORWARD[@]+"${AGENT_FORWARD[@]}"}" "$@" ;;
     host)           cmd_host "$@" ;;
+    receive)        cmd_receive "$@" ;;
+    jobs)           cmd_jobs "$@" ;;
     logs)           cmd_logs ;;
     status)         cmd_status ;;
     graph)          cmd_graph "$@" ;;

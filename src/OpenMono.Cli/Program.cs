@@ -25,6 +25,8 @@ var noAcp = false;
 int? acpPort = null;
 var acpOnly = false;
 var trustWorkspace = false;
+string? resumeId = null;
+string? movedFrom = null;
 
 if (EnvFlag_Truthy(Environment.GetEnvironmentVariable("OPENMONO_ACP_ONLY")))
     acpOnly = true;
@@ -54,6 +56,8 @@ for (var i = 0; i < args.Length; i++)
         case "--classic": useTui = false; break;
         case "--no-acp": noAcp = true; break;
         case "--trust-workspace": trustWorkspace = true; break;
+        case "--resume" when next is not null: resumeId = next; i++; break;
+        case "--moved-from" when next is not null: movedFrom = next; i++; break;
         case "--acp-port" when next is not null && int.TryParse(next, out var p): acpPort = p; i++; break;
         case "--acp-only":
             {
@@ -84,6 +88,9 @@ for (var i = 0; i < args.Length; i++)
             Console.WriteLine("  --acp-only [bool]  Run the ACP server only — no TUI. Bare or `--acp-only true` forces");
             Console.WriteLine("                     it on (container default); `--acp-only false` runs the interactive TUI.");
             Console.WriteLine("                     Without the flag, ACP stays off unless acpServer.enabled = true in config.");
+            Console.WriteLine("  --resume <id>      Open a saved session at start (same as /resume <id>)");
+            Console.WriteLine("  --moved-from <dir> With --resume: the session came from another machine, where the");
+            Console.WriteLine("                     project was in <dir>; carry its work on (used by `openmono receive`)");
             Console.WriteLine("  --help, -h         Show this help message");
             Console.WriteLine("  --version          Show version");
             Console.WriteLine();
@@ -107,6 +114,7 @@ for (var i = 0; i < args.Length; i++)
             Console.WriteLine("  /prompt            Override the system prompt or Plan-mode prompt (global/project)");
             Console.WriteLine("  /init              Auto-generate OPENMONO.md from project");
             Console.WriteLine("  /resume [id]       Restore a previous session");
+            Console.WriteLine("  /send [server]     Move this job to your server and carry on there");
             Console.WriteLine("  /export            Export conversation (markdown/json/html)");
             Console.WriteLine("  /debug             Toggle verbose debug output");
             Console.WriteLine("  /quit              Exit OpenMono");
@@ -126,13 +134,13 @@ for (var i = 0; i < args.Length; i++)
     }
 }
 
-await RunAgentAsync(endpoint, model, workdir, configPath, verbose, showDetail, useTui, noAcp, acpPort, acpOnly, trustWorkspace);
+await RunAgentAsync(endpoint, model, workdir, configPath, verbose, showDetail, useTui, noAcp, acpPort, acpOnly, trustWorkspace, resumeId, movedFrom);
 return 0;
 
 static bool EnvFlag_Truthy(string? v) =>
     v is not null && (v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase));
 
-static async Task RunAgentAsync(string? endpoint, string? model, string? workdir, string? configPath, bool verbose = false, bool showDetail = false, bool? useTui = null, bool noAcp = false, int? acpPort = null, bool acpOnly = false, bool trustWorkspace = false)
+static async Task RunAgentAsync(string? endpoint, string? model, string? workdir, string? configPath, bool verbose = false, bool showDetail = false, bool? useTui = null, bool noAcp = false, int? acpPort = null, bool acpOnly = false, bool trustWorkspace = false, string? resumeId = null, string? movedFrom = null)
 {
 
     IRenderer renderer = new TerminalRenderer();
@@ -703,6 +711,7 @@ static async Task RunAgentAsync(string? endpoint, string? model, string? workdir
     commands.Register(new UndoCommand());
     commands.Register(new DebugCommand());
     commands.Register(new ResumeCommand());
+    commands.Register(new SendCommand());
     commands.Register(new ExportCommand());
     commands.Register(new ClearCommand());
     commands.Register(new CheckpointCommand(checkpointer));
@@ -822,12 +831,27 @@ static async Task RunAgentAsync(string? endpoint, string? model, string? workdir
         lastCtrlCExitTime = now;
     };
 
+    // --resume / --moved-from: typed for the user, in order, before the first prompt.
+    var startupInputs = new Queue<Func<string?>>();
+    if (resumeId is not null)
+    {
+        startupInputs.Enqueue(() => $"/resume {resumeId}");
+        if (movedFrom is not null)
+            startupInputs.Enqueue(() => session.Id == resumeId
+                ? MovedJob.Continuation(session, movedFrom, config.WorkingDirectory)
+                : null);
+    }
+
     while (true)
     {
         string input;
         try
         {
-            if (ansiTui is not null && session.Meta.PlanMode && session.Meta.LastPlanContent is { Length: > 0 })
+            if (startupInputs.TryDequeue(out var next))
+            {
+                input = next() ?? "";
+            }
+            else if (ansiTui is not null && session.Meta.PlanMode && session.Meta.LastPlanContent is { Length: > 0 })
             {
                 var key = ansiTui.ReadMenuKey('1', '2', '3');
                 input = key == '\0'
