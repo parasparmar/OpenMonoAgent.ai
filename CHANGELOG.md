@@ -2,6 +2,12 @@
 
 All notable changes to OpenMono.ai are documented here.
 
+## [Unreleased]
+
+### Fixed
+
+- **DeepSeek V4 with tools** — earlier turns' `reasoning_content` is sent back, which DeepSeek requires whenever tools are in the request; playbook steps keep it too. Fields only local servers use are left out for these models, and schema output uses `json_object`. Setup is in [MODELS.md](docs/MODELS.md#deepseek).
+
 ## [1.11.0] - 2026-12-08
 
 ### Security

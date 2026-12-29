@@ -753,8 +753,12 @@ public sealed class OpenAiCompatClient : ILlmClient, IDisposable
         var systemCount = messages.Count(m => m.Role == MessageRole.System);
         Log.Info($"[OMA_LLM_REQUEST] Building request with {messages.Count} messages: {msgRoles} (system={systemCount})");
 
+        var hasTools = tools is { ValueKind: JsonValueKind.Array } toolArray && toolArray.GetArrayLength() > 0;
+        var deepSeek = ModelReasoningProfile.IsDeepSeekV4(model);
+
         var apiMessages = messages.Select<Message, object>(m => m.Role switch
         {
+            MessageRole.Assistant when deepSeek && hasTools => DeepSeekAssistantMessage(m),
             MessageRole.System => new { role = "system", content = m.Content },
             MessageRole.User when m.ContentParts is { Count: > 0 } =>
                 new { role = "user", content = (object)m.ContentParts.Select<ContentPart, object>(p => p switch {
@@ -792,15 +796,21 @@ public sealed class OpenAiCompatClient : ILlmClient, IDisposable
             ["temperature"] = options.Temperature,
             ["max_tokens"] = options.MaxTokens,
             ["top_p"] = options.TopP,
-            ["top_k"] = options.TopK,
             ["presence_penalty"] = options.PresencePenalty,
-            ["min_p"] = options.MinP,
-            ["repetition_penalty"] = options.RepetitionPenalty,
             ["stream"] = true,
             ["stream_options"] = new { include_usage = true },
         };
 
-        if (options.EnableThinking.HasValue)
+        // Local-server fields that DeepSeek's API does not document. Thinking is
+        // controlled there by the top-level reasoning_effort below ("none" = off).
+        if (!deepSeek)
+        {
+            body["top_k"] = options.TopK;
+            body["min_p"] = options.MinP;
+            body["repetition_penalty"] = options.RepetitionPenalty;
+        }
+
+        if (options.EnableThinking.HasValue && !deepSeek)
         {
             var kwargs = new Dictionary<string, object?>
             {
@@ -842,14 +852,18 @@ public sealed class OpenAiCompatClient : ILlmClient, IDisposable
             if (effort is not null) body["reasoning_effort"] = effort;
         }
 
-        if (tools.HasValue && tools.Value.ValueKind == JsonValueKind.Array &&
-            tools.Value.GetArrayLength() > 0)
+        if (hasTools)
         {
-            body["tools"] = tools.Value;
+            body["tools"] = tools!.Value;
             body["tool_choice"] = "auto";
         }
 
-        if (options.ResponseFormatSchema is { } schema)
+        if (options.ResponseFormatSchema is not null && deepSeek)
+        {
+            // DeepSeek has no json_schema mode; callers validate the JSON themselves.
+            body["response_format"] = new { type = "json_object" };
+        }
+        else if (options.ResponseFormatSchema is { } schema)
         {
             body["response_format"] = new
             {
@@ -859,6 +873,31 @@ public sealed class OpenAiCompatClient : ILlmClient, IDisposable
         }
 
         return body;
+    }
+
+    /// <summary>
+    /// DeepSeek V4 answers 400 when tools are present and an earlier assistant message lacks
+    /// reasoning_content. Turns recorded without any (another model, thinking off, a harness
+    /// note) get a placeholder. https://api-docs.deepseek.com/guides/thinking_mode
+    /// </summary>
+    private static Dictionary<string, object?> DeepSeekAssistantMessage(Message m)
+    {
+        var message = new Dictionary<string, object?>
+        {
+            ["role"] = "assistant",
+            ["content"] = m.Content ?? "",
+            ["reasoning_content"] = string.IsNullOrWhiteSpace(m.ThinkingContent)
+                ? "(no reasoning recorded)"
+                : m.ThinkingContent,
+        };
+        if (m.ToolCalls is { Count: > 0 } calls)
+            message["tool_calls"] = calls.Select(tc => new
+            {
+                id = tc.Id,
+                type = "function",
+                function = new { name = tc.Name, arguments = tc.Arguments },
+            });
+        return message;
     }
 
     public void Dispose() => _http.Dispose();
