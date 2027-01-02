@@ -597,6 +597,24 @@ Providers are selected at agent startup. To use a cloud provider, configure it i
 
 The local llama-server keeps running in the background. To switch back, mark the local provider active in `settings.json` and restart the agent; `/model` then selects the model name served by that backend.
 
+### DeepSeek
+
+DeepSeek V4 connects as a [backend](#backends-multiple-inference-endpoints), so it needs no restart and no
+`providers` entry:
+
+```
+openmono config backends add deepseek --endpoint https://api.deepseek.com --model deepseek-flash --key-stdin
+```
+
+Then pick it with `/models deepseek`. `deepseek-v4-pro` is the larger, more expensive model.
+
+For model names containing `deepseek-flash` or `deepseek-v4`, OpenMono returns each turn's reasoning with the
+history (DeepSeek [requires this](https://api-docs.deepseek.com/guides/thinking_mode) when tools are in use) and
+leaves out `top_k`, `min_p`, `repetition_penalty` and `chat_template_kwargs`. This is tested against a stand-in
+server that enforces the documented rule, not yet against a live DeepSeek account.
+
+Everything the agent reads is sent to DeepSeek, unredacted.
+
 ---
 
 ## Credits & resources

@@ -426,6 +426,15 @@ public sealed record ModelReasoningProfile
     public static string MapOffEffort(string? modelName, string effort)
         => IsGlimmer(modelName) && IsOff(effort.Trim()) ? "low" : effort;
 
+    /// <summary>
+    /// DeepSeek V4 family, by API name ("deepseek-flash", "deepseek-v4-pro") or a host's
+    /// name for it ("deepseek/deepseek-v4.1-flash"). Older DeepSeek models are not matched.
+    /// </summary>
+    public static bool IsDeepSeekV4(string? modelName) =>
+        !string.IsNullOrWhiteSpace(modelName)
+        && (modelName.Contains("deepseek-flash", StringComparison.OrdinalIgnoreCase)
+            || modelName.Contains("deepseek-v4", StringComparison.OrdinalIgnoreCase));
+
     public static bool IsInkling(string? modelName) =>
         !string.IsNullOrWhiteSpace(modelName)
         && modelName.Contains("inkling", StringComparison.OrdinalIgnoreCase);

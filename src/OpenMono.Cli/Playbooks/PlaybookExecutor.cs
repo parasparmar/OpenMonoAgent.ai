@@ -688,6 +688,7 @@ public sealed class PlaybookExecutor : IDisposable
 
             var pendingToolCalls = new List<ToolCall>();
             var textContent = new StringBuilder();
+            var thinkingContent = new StringBuilder();
             var receivedFirstChunk = false;
             var thinkingStarted = false;
             var thinkingCollapsed = false;
@@ -717,6 +718,7 @@ public sealed class PlaybookExecutor : IDisposable
                     if (chunk.ThinkingDelta is not null)
                     {
                         _renderer.AppendThinking(chunk.ThinkingDelta);
+                        thinkingContent.Append(chunk.ThinkingDelta);
                         thinkingStarted = true;
                         thinkingChars += chunk.ThinkingDelta.Length;
                         continue;
@@ -798,6 +800,7 @@ public sealed class PlaybookExecutor : IDisposable
             {
                 Role = MessageRole.Assistant,
                 Content = textContent.ToString(),
+                ThinkingContent = thinkingContent.Length > 0 ? thinkingContent.ToString() : null,
                 ToolCalls = pendingToolCalls
             });
 
